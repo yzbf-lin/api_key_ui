@@ -1,6 +1,6 @@
 [plugin]
 summary = 'API Key UI'
 version = '0.1.0'
-description = '管理 API Key、接口和内部 MCP 工具白名单，查看使用日志与调用统计'
+description = '管理 API Key 和接口白名单，查看使用日志与调用统计'
 author = 'yzbf-lin'
 tags = ['auth']

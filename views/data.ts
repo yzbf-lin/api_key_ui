@@ -52,7 +52,7 @@ export function useColumns(
     {
       field: 'scope_mode',
       title: $t('api_key.scope.title'),
-      minWidth: 210,
+      minWidth: 160,
       slots: { default: 'scope' },
     },
     {
@@ -180,18 +180,6 @@ export const logQuerySchema: VbenFormSchema[] = [
     componentProps: {
       allowClear: true,
       options: [
-        { label: 'API', value: 'api' },
-        { label: 'MCP', value: 'internal_mcp' },
-      ],
-    },
-    fieldName: 'category',
-    label: $t('api_key.log.category'),
-  },
-  {
-    component: 'Select',
-    componentProps: {
-      allowClear: true,
-      options: [
         { label: $t('log.opera.success'), value: 1 },
         { label: $t('api_key.log.failedOrDenied'), value: 0 },
       ],
@@ -204,18 +192,6 @@ export const logQuerySchema: VbenFormSchema[] = [
 export const logColumns: VxeGridProps['columns'] = [
   { field: 'created_time', title: $t('log.opera.operaTime'), width: 168 },
   { field: 'key_name', title: $t('api_key.name'), minWidth: 130 },
-  {
-    field: 'category',
-    title: $t('api_key.log.category'),
-    width: 96,
-    cellRender: {
-      name: 'CellTag',
-      options: [
-        { color: 'blue', label: 'API', value: 'api' },
-        { color: 'green', label: 'MCP', value: 'internal_mcp' },
-      ],
-    },
-  },
   {
     field: 'path',
     title: $t('log.opera.path'),

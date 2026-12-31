@@ -20,8 +20,7 @@
     "title": "Usage logs",
     "keyTitle": "Usage logs - {0} ({1})",
     "keyword": "Keyword",
-    "search": "Search by key name, path or tool",
-    "category": "Type",
+    "search": "Search by key name or request path",
     "result": "Result",
     "failedOrDenied": "Failed or blocked",
     "denied": "Denied"
@@ -32,12 +31,10 @@
     "empty": "Empty allowlist",
     "custom": "Custom allowlist",
     "all": "Inherit all user permissions",
-    "hint": "An allowlist can only narrow the user's permissions. Restricted keys cannot manage keys. Use this header for MCP connections.",
-    "emptyHint": "The allowlist is empty. Saving it will block all API and MCP requests with this key.",
+    "hint": "An allowlist can only narrow the user's permissions. Restricted keys cannot manage API keys.",
+    "emptyHint": "The allowlist is empty. Saving it will block all requests with this key.",
     "loadFailed": "Could not load the permission list. Check the backend plugin version before saving.",
     "retry": "Retry",
-    "apis": "API endpoints",
-    "servers": "MCP servers",
     "customRule": "Custom rules",
     "unlisted": "Unlisted rule",
     "endpoint": "Method and path",
@@ -45,20 +42,7 @@
     "search": "Search paths, summaries, groups or methods",
     "allGroups": "All groups",
     "selectCurrent": "Select visible",
-    "clearCurrent": "Clear visible"
-  },
-  "mcp": {
-    "search": "Search servers, endpoints or tools",
-    "selectAll": "Select all servers",
-    "clear": "Clear",
-    "selected": "{0} of {1} servers selected",
-    "empty": "No matching MCP servers",
-    "unlisted": "Unlisted server",
-    "tools": "{0} tools",
-    "allTools": "All tools",
-    "selectedTools": "{0} of {1} tools selected",
-    "clearTools": "Clear tools",
-    "manual": "Tool list unavailable. Enter a tool name and press Enter to allow it.",
-    "noTools": "With no tools selected, clients can connect and complete the handshake but cannot call tools."
+    "clearCurrent": "Clear visible",
+    "selected": "Selected endpoints: {0}"
   }
 }

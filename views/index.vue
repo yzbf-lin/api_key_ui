@@ -7,7 +7,6 @@ import type {
   ApiKeyScopeMode,
   ApiScopeRule,
   CreateApiKeyParams,
-  McpScopeRule,
 } from '../api';
 
 import type {
@@ -132,7 +131,6 @@ interface ApiKeyFormValues {
 const editingId = ref<ApiKeyId>();
 const scopeMode = ref<ApiKeyScopeMode>('custom');
 const apiScope = ref<ApiScopeRule[]>([]);
-const mcpScope = ref<McpScopeRule[]>([]);
 const scopePicker = ref<InstanceType<typeof ScopePicker>>();
 
 const modalTitle = computed(() => {
@@ -166,7 +164,6 @@ const [Modal, modalApi] = useVbenModal({
         expire_time: values.never_expires ? null : values.expire_time,
         scope_mode: scopeMode.value,
         api_scope: apiScope.value,
-        mcp_scope: mcpScope.value,
       };
       if (id === undefined) {
         const created = await createApiKeyApi(data);
@@ -190,10 +187,6 @@ const [Modal, modalApi] = useVbenModal({
       apiScope.value = (data.api_scope ?? []).map(({ method, path }) => ({
         method,
         path,
-      }));
-      mcpScope.value = (data.mcp_scope ?? []).map((rule) => ({
-        ...rule,
-        tools: [...rule.tools],
       }));
       await formApi.resetForm();
       if (data.id !== undefined) {
@@ -262,19 +255,13 @@ async function copyApiKeyValue() {
           :title="canEdit ? $t('api_key.scope.edit') : undefined"
           @click="onActionClick({ code: 'edit', row })"
         >
-          <template v-if="row.scope_mode === 'custom'">
-            <a-tag
-              v-if="!row.api_scope?.length && !row.mcp_scope?.length"
-              color="orange"
-            >
-              {{ $t('api_key.scope.empty') }}
-            </a-tag>
-            <template v-else>
-              <a-tag color="blue">API {{ row.api_scope?.length ?? 0 }}</a-tag>
-              <a-tag color="green">MCP {{ row.mcp_scope?.length ?? 0 }}</a-tag>
-            </template>
-          </template>
-          <a-tag v-else>{{ $t('api_key.scope.all') }}</a-tag>
+          <a-tag v-if="row.scope_mode === 'all'">
+            {{ $t('api_key.scope.all') }}
+          </a-tag>
+          <a-tag v-else-if="row.api_scope?.length" color="blue">
+            {{ $t('api_key.scope.selected', [row.api_scope.length]) }}
+          </a-tag>
+          <a-tag v-else color="orange">{{ $t('api_key.scope.empty') }}</a-tag>
         </div>
       </template>
     </Grid>
@@ -285,7 +272,6 @@ async function copyApiKeyValue() {
         ref="scopePicker"
         v-model:scope-mode="scopeMode"
         v-model:api-scope="apiScope"
-        v-model:mcp-scope="mcpScope"
       />
     </Modal>
     <Drawer />

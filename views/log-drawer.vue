@@ -79,13 +79,6 @@ const [Grid] = useVbenVxeGrid({ formOptions, gridOptions });
         <div class="truncate font-mono" :title="row.path">
           {{ row.method }} {{ row.path }}
         </div>
-        <div
-          v-if="row.tool_name"
-          class="truncate text-muted-foreground"
-          :title="row.tool_name"
-        >
-          {{ row.tool_name }}
-        </div>
       </template>
       <template #status="{ row }">
         <a-tag v-if="row.status === 1" color="success">

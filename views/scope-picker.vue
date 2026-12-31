@@ -1,28 +1,18 @@
 <script lang="ts" setup>
-import type {
-  ApiEndpointOption,
-  ApiKeyScopeMode,
-  ApiScopeRule,
-  McpScopeRule,
-  McpServerOption,
-} from '../api';
+import type { ApiEndpointOption, ApiKeyScopeMode, ApiScopeRule } from '../api';
 
 import { computed, onMounted, ref } from 'vue';
 
 import { $t } from '@vben/locales';
 
 import { getApiKeyScopeOptionsApi } from '../api';
-import McpScopePanel from './mcp-scope-panel.vue';
 
 const scopeMode = defineModel<ApiKeyScopeMode>('scopeMode', { required: true });
 const apiScope = defineModel<ApiScopeRule[]>('apiScope', { required: true });
-const mcpScope = defineModel<McpScopeRule[]>('mcpScope', { required: true });
 
 const loading = ref(true);
 const ready = ref(false);
-const activeKey = ref('api');
 const apis = ref<ApiEndpointOption[]>([]);
-const mcpServers = ref<McpServerOption[]>([]);
 const keyword = ref('');
 const tag = ref<string>();
 
@@ -94,9 +84,8 @@ async function loadOptions() {
   loading.value = true;
   try {
     const data = await getApiKeyScopeOptionsApi();
-    if (!Array.isArray(data.apis) || !Array.isArray(data.internal_mcps)) return;
+    if (!Array.isArray(data.apis)) return;
     apis.value = data.apis;
-    mcpServers.value = data.internal_mcps;
     ready.value = true;
   } catch {
     ready.value = false;
@@ -128,12 +117,11 @@ defineExpose({ ready });
         </a-radio-group>
       </div>
       <span v-if="scopeMode === 'custom'" class="text-sm text-muted-foreground">
-        API {{ apiScope.length }} · MCP {{ mcpScope.length }}
+        {{ $t('api_key.scope.selected', [apiScope.length]) }}
       </span>
     </div>
     <div class="text-sm text-muted-foreground">
       {{ $t('api_key.scope.hint') }}
-      <code>Authorization: Bearer &lt;API Key&gt;</code>
     </div>
 
     <template v-if="scopeMode === 'custom'">
@@ -149,65 +137,55 @@ defineExpose({ ready });
         </a-button>
       </div>
       <a-alert
-        v-else-if="!apiScope.length && !mcpScope.length"
+        v-else-if="!apiScope.length"
         type="warning"
         show-icon
         :title="$t('api_key.scope.emptyHint')"
       />
       <a-spin :spinning="loading">
-        <a-tabs v-model:active-key="activeKey" size="small">
-          <a-tab-pane key="api" :tab="$t('api_key.scope.apis')">
-            <div class="mb-2 flex flex-wrap items-center gap-2">
-              <a-input
-                v-model:value="keyword"
-                allow-clear
-                class="w-64"
-                :placeholder="$t('api_key.scope.search')"
-              />
-              <a-select
-                v-model:value="tag"
-                allow-clear
-                class="w-44"
-                :placeholder="$t('api_key.scope.allGroups')"
-                :options="tagOptions"
-              />
-              <a-button size="small" @click="selectCurrent">
-                {{ $t('api_key.scope.selectCurrent') }}
-              </a-button>
-              <a-button size="small" @click="clearCurrent">
-                {{ $t('api_key.scope.clearCurrent') }}
-              </a-button>
-              <span class="text-sm text-muted-foreground">
-                {{ filteredApis.length }} / {{ apiMap.size }}
-              </span>
-            </div>
-            <a-table
-              size="small"
-              :row-key="rowKey"
-              :columns="columns"
-              :data-source="filteredApis"
-              :pagination="false"
-              :row-selection="rowSelection"
-              :scroll="{ y: 230 }"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'endpoint'">
-                  <a-tag color="blue">{{ record.method }}</a-tag>
-                  <code>{{ record.path }}</code>
-                  <div
-                    v-if="record.summary"
-                    class="text-sm text-muted-foreground"
-                  >
-                    {{ record.summary }}
-                  </div>
-                </template>
-              </template>
-            </a-table>
-          </a-tab-pane>
-          <a-tab-pane key="mcp" :tab="$t('api_key.scope.servers')">
-            <McpScopePanel v-model="mcpScope" :servers="mcpServers" />
-          </a-tab-pane>
-        </a-tabs>
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <a-input
+            v-model:value="keyword"
+            allow-clear
+            class="w-64"
+            :placeholder="$t('api_key.scope.search')"
+          />
+          <a-select
+            v-model:value="tag"
+            allow-clear
+            class="w-44"
+            :placeholder="$t('api_key.scope.allGroups')"
+            :options="tagOptions"
+          />
+          <a-button size="small" @click="selectCurrent">
+            {{ $t('api_key.scope.selectCurrent') }}
+          </a-button>
+          <a-button size="small" @click="clearCurrent">
+            {{ $t('api_key.scope.clearCurrent') }}
+          </a-button>
+          <span class="text-sm text-muted-foreground">
+            {{ filteredApis.length }} / {{ apiMap.size }}
+          </span>
+        </div>
+        <a-table
+          size="small"
+          :row-key="rowKey"
+          :columns="columns"
+          :data-source="filteredApis"
+          :pagination="false"
+          :row-selection="rowSelection"
+          :scroll="{ y: 230 }"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'endpoint'">
+              <a-tag color="blue">{{ record.method }}</a-tag>
+              <code>{{ record.path }}</code>
+              <div v-if="record.summary" class="text-sm text-muted-foreground">
+                {{ record.summary }}
+              </div>
+            </template>
+          </template>
+        </a-table>
       </a-spin>
     </template>
   </div>

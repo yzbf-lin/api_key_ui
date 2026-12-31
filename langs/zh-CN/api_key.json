@@ -20,8 +20,7 @@
     "title": "使用日志",
     "keyTitle": "使用日志 - {0}（{1}）",
     "keyword": "关键字",
-    "search": "搜索密钥名称、请求路径或工具名",
-    "category": "调用类型",
+    "search": "搜索密钥名称或请求路径",
     "result": "调用结果",
     "failedOrDenied": "失败或拦截",
     "denied": "拒绝访问"
@@ -32,12 +31,10 @@
     "empty": "空白名单",
     "custom": "自定义白名单",
     "all": "继承用户全部权限",
-    "hint": "白名单仅在用户已有权限内生效，受限密钥不能管理密钥。MCP 客户端请使用以下请求头",
-    "emptyHint": "白名单为空，保存后该密钥的所有 API 和 MCP 请求都会被拒绝。",
+    "hint": "白名单只能缩小用户已有的权限。使用白名单的密钥不能管理密钥。",
+    "emptyHint": "白名单为空，保存后该密钥的所有请求都会被拒绝。",
     "loadFailed": "权限目录加载失败，无法保存白名单。请确认后端插件已升级。",
     "retry": "重试",
-    "apis": "API 接口",
-    "servers": "MCP 服务",
     "customRule": "自定义规则",
     "unlisted": "目录外规则",
     "endpoint": "请求方法和路径",
@@ -45,20 +42,7 @@
     "search": "搜索路径、摘要、分组或方法",
     "allGroups": "全部分组",
     "selectCurrent": "全选当前",
-    "clearCurrent": "清空当前"
-  },
-  "mcp": {
-    "search": "搜索服务、端点或工具名",
-    "selectAll": "勾选全部服务",
-    "clear": "清空",
-    "selected": "已选 {0} / {1} 个服务",
-    "empty": "没有匹配的 MCP 服务",
-    "unlisted": "目录外服务",
-    "tools": "{0} 个工具",
-    "allTools": "全部工具",
-    "selectedTools": "已选 {0} / {1} 个工具",
-    "clearTools": "清空工具",
-    "manual": "未获取到工具清单，请输入允许的工具名并按回车添加",
-    "noTools": "未选择工具时，客户端只能连接和握手，不能调用工具。"
+    "clearCurrent": "清空当前",
+    "selected": "已选 {0} 个接口"
   }
 }
