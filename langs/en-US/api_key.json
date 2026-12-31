@@ -1,3 +1,64 @@
 {
-  "menu": "API Key"
+  "menu": "API Key",
+  "add": "Add API key",
+  "name": "Key name",
+  "maskedKey": "Masked key",
+  "callCount": "Calls",
+  "lastUsed": "Last used",
+  "expiresAt": "Expires at",
+  "neverExpires": "Never expires",
+  "days": "{0} days",
+  "secret": {
+    "title": "New API key",
+    "warning": "You can only view the full key once. Copy it and store it securely before closing this dialog.",
+    "copy": "Copy key",
+    "copied": "Key copied to clipboard",
+    "copyFailed": "Could not copy the key. Copy and save it manually."
+  },
+  "log": {
+    "action": "Logs",
+    "title": "Usage logs",
+    "keyTitle": "Usage logs - {0} ({1})",
+    "keyword": "Keyword",
+    "search": "Search by key name, path or tool",
+    "category": "Type",
+    "result": "Result",
+    "failedOrDenied": "Failed or blocked",
+    "denied": "Denied"
+  },
+  "scope": {
+    "title": "Access scope",
+    "edit": "Edit key permissions",
+    "empty": "Empty allowlist",
+    "custom": "Custom allowlist",
+    "all": "Inherit all user permissions",
+    "hint": "An allowlist can only narrow the user's permissions. Restricted keys cannot manage keys. Use this header for MCP connections.",
+    "emptyHint": "The allowlist is empty. Saving it will block all API and MCP requests with this key.",
+    "loadFailed": "Could not load the permission list. Check the backend plugin version before saving.",
+    "retry": "Retry",
+    "apis": "API endpoints",
+    "servers": "MCP servers",
+    "customRule": "Custom rules",
+    "unlisted": "Unlisted rule",
+    "endpoint": "Method and path",
+    "group": "Group",
+    "search": "Search paths, summaries, groups or methods",
+    "allGroups": "All groups",
+    "selectCurrent": "Select visible",
+    "clearCurrent": "Clear visible"
+  },
+  "mcp": {
+    "search": "Search servers, endpoints or tools",
+    "selectAll": "Select all servers",
+    "clear": "Clear",
+    "selected": "{0} of {1} servers selected",
+    "empty": "No matching MCP servers",
+    "unlisted": "Unlisted server",
+    "tools": "{0} tools",
+    "allTools": "All tools",
+    "selectedTools": "{0} of {1} tools selected",
+    "clearTools": "Clear tools",
+    "manual": "Tool list unavailable. Enter a tool name and press Enter to allow it.",
+    "noTools": "With no tools selected, clients can connect and complete the handshake but cannot call tools."
+  }
 }

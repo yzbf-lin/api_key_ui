@@ -1,198 +1,210 @@
-<script setup lang="ts">
-import type { ApiEndpointOption, ApiScopeRule, McpScopeRule, McpServerOption } from '../api';
+<script lang="ts" setup>
+import type {
+  ApiEndpointOption,
+  ApiKeyScopeMode,
+  ApiScopeRule,
+  McpScopeRule,
+  McpServerOption,
+} from '../api';
 
 import { computed, onMounted, ref } from 'vue';
+
+import { $t } from '@vben/locales';
 
 import { getApiKeyScopeOptionsApi } from '../api';
 import McpScopePanel from './mcp-scope-panel.vue';
 
-const scopeMode = defineModel<string>('scopeMode', { required: true });
+const scopeMode = defineModel<ApiKeyScopeMode>('scopeMode', { required: true });
 const apiScope = defineModel<ApiScopeRule[]>('apiScope', { required: true });
 const mcpScope = defineModel<McpScopeRule[]>('mcpScope', { required: true });
 
-const loading = ref(false);
-const activeTab = ref('api');
+const loading = ref(true);
+const ready = ref(false);
+const activeKey = ref('api');
 const apis = ref<ApiEndpointOption[]>([]);
 const mcpServers = ref<McpServerOption[]>([]);
+const keyword = ref('');
+const tag = ref<string>();
 
-const apiKeyword = ref('');
-const apiTag = ref<string | undefined>(undefined);
-
-const tagOptions = computed(() => {
-  const tags = [...new Set(apis.value.map((a) => a.tag))];
-  return tags.map((t) => ({ label: t, value: t }));
-});
-
-function rowKey(r: { method: string; path: string }) {
-  return `${r.method} ${r.path}`;
+function rowKey(rule: ApiScopeRule) {
+  return `${rule.method} ${rule.path}`;
 }
 
-const apiRowMap = computed(() => {
-  const map = new Map<string, ApiScopeRule>();
-  for (const a of apis.value) {
-    map.set(rowKey(a), { method: a.method, path: a.path });
+// 保留自定义路径和暂时未出现在接口目录中的规则
+const apiMap = computed(() => {
+  const entries = new Map(apis.value.map((api) => [rowKey(api), api]));
+  for (const rule of apiScope.value) {
+    const key = rowKey(rule);
+    if (!entries.has(key)) {
+      entries.set(key, {
+        ...rule,
+        tag: $t('api_key.scope.customRule'),
+        summary: $t('api_key.scope.unlisted'),
+      });
+    }
   }
-  for (const r of apiScope.value) {
-    map.set(rowKey(r), { method: r.method, path: r.path });
-  }
-  return map;
+  return entries;
 });
 
-const tableApis = computed(() => {
-  const known = new Set(apis.value.map((a) => rowKey(a)));
-  const extras = apiScope.value
-    .filter((r) => !known.has(rowKey(r)))
-    .map((r) => ({
-      method: r.method,
-      path: r.path,
-      tag: '自定义规则',
-      summary: '目录外规则',
-    }));
-  const kw = apiKeyword.value.trim().toLowerCase();
-  return [...apis.value, ...extras].filter((a) => {
-    if (apiTag.value && a.tag !== apiTag.value) return false;
-    if (!kw) return true;
-    return (
-      a.path.toLowerCase().includes(kw) ||
-      a.summary.toLowerCase().includes(kw) ||
-      a.tag.toLowerCase().includes(kw) ||
-      a.method.toLowerCase().includes(kw)
+const tagOptions = computed(() => {
+  const tags = new Set([...apiMap.value.values()].map((api) => api.tag));
+  return [...tags].map((value) => ({ label: value, value }));
+});
+
+const filteredApis = computed(() => {
+  const search = keyword.value.trim().toLowerCase();
+  return [...apiMap.value.values()].filter((api) => {
+    if (tag.value && api.tag !== tag.value) return false;
+    return [api.path, api.summary, api.tag, api.method].some((value) =>
+      value.toLowerCase().includes(search),
     );
   });
 });
 
-const apiRowSelection = computed(() => ({
-  selectedRowKeys: apiScope.value.map((r) => rowKey(r)),
+const columns = [
+  { key: 'endpoint', title: $t('api_key.scope.endpoint') },
+  { dataIndex: 'tag', title: $t('api_key.scope.group'), width: 180 },
+];
+
+const rowSelection = computed(() => ({
+  selectedRowKeys: apiScope.value.map(rowKey),
   preserveSelectedRowKeys: true,
-  onChange: (keys: (number | string)[]) => {
-    apiScope.value = keys.map(String).flatMap((k) => {
-      const rule = apiRowMap.value.get(k);
-      return rule ? [rule] : [];
+  onChange(keys: (number | string)[]) {
+    apiScope.value = keys.flatMap((key) => {
+      const api = apiMap.value.get(String(key));
+      return api ? [{ method: api.method, path: api.path }] : [];
     });
   },
 }));
 
-const apiColumns = [
-  { key: 'endpoint', title: '接口（方法 + 路径模板）' },
-  { dataIndex: 'tag', key: 'tag', title: '分组', width: 180 },
-];
-
 function selectCurrent() {
-  const merged = new Map<string, ApiScopeRule>();
-  for (const r of apiScope.value) merged.set(rowKey(r), r);
-  for (const a of tableApis.value) {
-    merged.set(rowKey(a), { method: a.method, path: a.path });
+  const selected = new Map(apiScope.value.map((rule) => [rowKey(rule), rule]));
+  for (const api of filteredApis.value) {
+    selected.set(rowKey(api), { method: api.method, path: api.path });
   }
-  apiScope.value = [...merged.values()];
+  apiScope.value = [...selected.values()];
 }
 
 function clearCurrent() {
-  const removeKeys = new Set(tableApis.value.map((a) => rowKey(a)));
-  apiScope.value = apiScope.value.filter((r) => !removeKeys.has(rowKey(r)));
+  const keys = new Set(filteredApis.value.map(rowKey));
+  apiScope.value = apiScope.value.filter((rule) => !keys.has(rowKey(rule)));
 }
 
-onMounted(async () => {
+async function loadOptions() {
   loading.value = true;
   try {
     const data = await getApiKeyScopeOptionsApi();
-    apis.value = data.apis || [];
-    mcpServers.value = data.internal_mcps || [];
+    if (!Array.isArray(data.apis) || !Array.isArray(data.internal_mcps)) return;
+    apis.value = data.apis;
+    mcpServers.value = data.internal_mcps;
+    ready.value = true;
+  } catch {
+    ready.value = false;
   } finally {
     loading.value = false;
   }
-});
+}
+
+onMounted(loadOptions);
+defineExpose({ ready });
 </script>
 
 <template>
-  <div class="mt-2 space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+  <div class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-3">
-        <span class="text-sm font-medium">权限范围</span>
-        <a-radio-group v-model:value="scopeMode" button-style="solid" size="small">
-          <a-radio-button value="custom">自定义白名单</a-radio-button>
-          <a-radio-button value="all">不限制（全部放行）</a-radio-button>
+        <span class="font-medium">{{ $t('api_key.scope.title') }}</span>
+        <a-radio-group
+          v-model:value="scopeMode"
+          button-style="solid"
+          size="small"
+        >
+          <a-radio-button value="custom">
+            {{ $t('api_key.scope.custom') }}
+          </a-radio-button>
+          <a-radio-button value="all">
+            {{ $t('api_key.scope.all') }}
+          </a-radio-button>
         </a-radio-group>
       </div>
-      <span
-        v-if="scopeMode === 'custom'"
-        class="font-mono text-xs text-muted-foreground"
-      >
-        API {{ apiScope.length }} 项 · MCP {{ mcpScope.length }} 个服务
+      <span v-if="scopeMode === 'custom'" class="text-sm text-muted-foreground">
+        API {{ apiScope.length }} · MCP {{ mcpScope.length }}
       </span>
     </div>
-
-    <p class="m-0 text-xs text-muted-foreground">
-      与数据权限同理：白名单只收窄本 Key 可访问的接口与 MCP 工具，放行后仍叠加 Key
-      归属用户自身的菜单权限（RBAC）和角色数据权限（行级范围）。外部 MCP 客户端也可直接用
-      <code class="font-mono">Authorization: Bearer &lt;API Key&gt;</code> 连接下方 MCP 端点。
-    </p>
+    <div class="text-sm text-muted-foreground">
+      {{ $t('api_key.scope.hint') }}
+      <code>Authorization: Bearer &lt;API Key&gt;</code>
+    </div>
 
     <template v-if="scopeMode === 'custom'">
+      <div v-if="!loading && !ready" class="flex items-center gap-2">
+        <a-alert
+          class="flex-1"
+          type="error"
+          show-icon
+          :title="$t('api_key.scope.loadFailed')"
+        />
+        <a-button @click="loadOptions">
+          {{ $t('api_key.scope.retry') }}
+        </a-button>
+      </div>
       <a-alert
-        v-if="apiScope.length === 0 && mcpScope.length === 0"
+        v-else-if="!apiScope.length && !mcpScope.length"
         type="warning"
         show-icon
-        message="白名单当前为空：保存后该 Key 调用任何 REST 接口或 MCP 都会被拒绝（403）。"
+        :title="$t('api_key.scope.emptyHint')"
       />
       <a-spin :spinning="loading">
-        <a-tabs v-model:active-key="activeTab" size="small">
-          <a-tab-pane key="api">
-            <template #tab>API 接口 ({{ apiScope.length }})</template>
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <a-input-search
-                  v-model:value="apiKeyword"
-                  allow-clear
-                  style="width: 260px"
-                  placeholder="搜索路径 / 摘要 / 分组"
-                />
-                <a-select
-                  v-model:value="apiTag"
-                  allow-clear
-                  style="width: 180px"
-                  placeholder="全部分组"
-                  :options="tagOptions"
-                />
-                <a-button size="small" @click="selectCurrent">全选当前</a-button>
-                <a-button size="small" @click="clearCurrent">清空当前</a-button>
-                <span class="text-xs text-muted-foreground">
-                  显示 {{ tableApis.length }} / {{ apis.length }} 个接口
-                </span>
-              </div>
-              <a-table
-                size="small"
-                row-key="key"
-                :columns="apiColumns"
-                :data-source="tableApis.map((a) => ({ ...a, key: rowKey(a) }))"
-                :pagination="false"
-                :row-selection="apiRowSelection"
-                :scroll="{ y: 230 }"
-              >
-                <template #bodyCell="{ column, record }">
-                  <template v-if="column.key === 'endpoint'">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <a-tag color="blue" class="mb-0 font-mono text-xs">
-                        {{ record.method }}
-                      </a-tag>
-                      <code class="font-mono text-xs">{{ record.path }}</code>
-                    </div>
-                    <div
-                      v-if="record.summary"
-                      class="mt-0.5 text-xs text-muted-foreground"
-                    >
-                      {{ record.summary }}
-                    </div>
-                  </template>
-                  <template v-else-if="column.key === 'tag'">
-                    <span class="text-xs">{{ record.tag }}</span>
-                  </template>
-                </template>
-              </a-table>
+        <a-tabs v-model:active-key="activeKey" size="small">
+          <a-tab-pane key="api" :tab="$t('api_key.scope.apis')">
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+              <a-input
+                v-model:value="keyword"
+                allow-clear
+                class="w-64"
+                :placeholder="$t('api_key.scope.search')"
+              />
+              <a-select
+                v-model:value="tag"
+                allow-clear
+                class="w-44"
+                :placeholder="$t('api_key.scope.allGroups')"
+                :options="tagOptions"
+              />
+              <a-button size="small" @click="selectCurrent">
+                {{ $t('api_key.scope.selectCurrent') }}
+              </a-button>
+              <a-button size="small" @click="clearCurrent">
+                {{ $t('api_key.scope.clearCurrent') }}
+              </a-button>
+              <span class="text-sm text-muted-foreground">
+                {{ filteredApis.length }} / {{ apiMap.size }}
+              </span>
             </div>
+            <a-table
+              size="small"
+              :row-key="rowKey"
+              :columns="columns"
+              :data-source="filteredApis"
+              :pagination="false"
+              :row-selection="rowSelection"
+              :scroll="{ y: 230 }"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'endpoint'">
+                  <a-tag color="blue">{{ record.method }}</a-tag>
+                  <code>{{ record.path }}</code>
+                  <div
+                    v-if="record.summary"
+                    class="text-sm text-muted-foreground"
+                  >
+                    {{ record.summary }}
+                  </div>
+                </template>
+              </template>
+            </a-table>
           </a-tab-pane>
-
-          <a-tab-pane key="mcp">
-            <template #tab>MCP 服务 ({{ mcpScope.length }})</template>
+          <a-tab-pane key="mcp" :tab="$t('api_key.scope.servers')">
             <McpScopePanel v-model="mcpScope" :servers="mcpServers" />
           </a-tab-pane>
         </a-tabs>

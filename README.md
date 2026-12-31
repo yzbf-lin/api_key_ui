@@ -1,40 +1,25 @@
 # API Key UI
 
-API Key 前端管理插件，适用于 FastAPI Best Architecture 的 Vben Admin Antd 工程。
+管理 API Key 的有效期、启停状态和调用范围，查看使用日志与调用统计
 
-## 功能
+## 插件类型
 
-- API Key 列表分页与名称搜索
-- 新增 / 编辑 API Key
-- 快捷启用 / 停用
-- 掩码展示与复制令牌
-- 有效期设置与快捷预设
-- 权限范围配置：API 接口（按分组/关键字筛选的多选）与 MCP 服务（按服务/工具勾选，未返回工具清单时可手动输入工具名）白名单
-- 使用日志抽屉：支持全局（工具栏「使用日志」）与单 Key（行内「日志」）查看，按类型、结果、关键字筛选与分页
-- 列表展示权限范围摘要、调用次数与最近使用时间
+- 前端插件，配套后端扩展级插件 `api_key`
 
-## 使用说明
+## 使用方式
 
-将本仓库中的所有文件拷贝到前端工程插件目录中，例如：
+1. 先安装或升级后端 `api_key` 至 0.1.0，按后端插件说明完成存量数据库升级
+2. 将本插件安装到 `apps/web-antdv-next/src/plugins/api_key`，启动前端后打开 API Key 管理页
+3. 新建密钥默认使用自定义白名单。勾选允许的接口和 MCP 服务，再选择允许的工具。未获取到工具清单时可手动输入工具名
+4. 创建成功后点击复制并妥善保存密钥，关闭弹窗后只能查看掩码
+5. 在工具栏查看全部可见日志，或在对应密钥所在行查看单个密钥的调用记录
 
-`apps/web-antdv-next/src/plugins/api_key_ui`
+## 卸载说明
 
-该插件依赖后端 `api_key` 插件提供接口能力。
-
-## 配套后端版本
-
-权限范围与使用日志功能依赖后端 `api_key` 插件新增接口：
-
-- `GET /api/v1/sys/api-keys/scope-options`
-- `GET /api/v1/sys/api-keys/logs`
-
-并依赖 `CreateApiKeyParam` / `UpdateApiKeyParam` / `GetApiKeyDetail` 支持 `scope_mode`、`api_scope`、`mcp_scope`、`call_count`、`last_used_time` 字段（详见配套后端 PR）。
+- 移除前端插件目录并重新构建前端
+- 单独卸载前端插件不会停用已签发的密钥
 
 ## 联系方式
 
-- GitHub: [yzbf-lin](https://github.com/yzbf-lin)
-
-## 参考
-
-- 插件开发文档：[fba plugin dev](https://fastapi-practices.github.io/fastapi_best_architecture_docs/plugin/dev.html)
-- 插件分享文档：[fba plugin share](https://fastapi-practices.github.io/fastapi_best_architecture_docs/plugin/share.html)
+- 作者：`yzbf-lin`
+- 反馈方式：提交 Issue 或 PR
