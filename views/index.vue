@@ -1,23 +1,28 @@
-<script setup lang="ts">
+<script lang="ts" setup>
+import type { VbenFormProps } from '@vben/common-ui';
+
 import type {
+  ApiKeyId,
   ApiKeyResult,
+  ApiKeyScopeMode,
   ApiScopeRule,
   CreateApiKeyParams,
-  McpScopeRule,
 } from '../api';
 
-import type { VxeTableGridOptions } from '#/adapter/vxe-table';
+import type {
+  OnActionClickParams,
+  VxeTableGridOptions,
+} from '#/adapter/vxe-table';
 
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 
 import { useAccess } from '@vben/access';
-import { confirm, Page, useVbenModal, VbenButton } from '@vben/common-ui';
+import { Page, useVbenDrawer, useVbenModal, VbenButton } from '@vben/common-ui';
 import { MaterialSymbolsAdd } from '@vben/icons';
 import { $t } from '@vben/locales';
 
 import { useClipboard } from '@vueuse/core';
 import { message } from 'antdv-next';
-import dayjs from 'dayjs';
 
 import { useVbenForm } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -27,156 +32,84 @@ import {
   deleteApiKeyApi,
   getApiKeyListApi,
   updateApiKeyApi,
-  updateApiKeyStatusApi,
 } from '../api';
-import { useApiKeySchema, useColumns } from './data';
+import { querySchema, schema, useColumns } from './data';
 import LogDrawer from './log-drawer.vue';
 import ScopePicker from './scope-picker.vue';
 
 const { hasAccessByCodes } = useAccess();
-const canAddApiKey = hasAccessByCodes(['sys:apikey:add']);
-const canEditApiKey = hasAccessByCodes(['sys:apikey:edit']);
-const canDeleteApiKey = hasAccessByCodes(['sys:apikey:del']);
-const { copy } = useClipboard({ legacy: true });
-const searchName = ref('');
-const createdApiKey = ref('');
-const formData = ref<{ id?: number }>();
-const scopeMode = ref('custom');
-const apiScope = ref<ApiScopeRule[]>([]);
-const mcpScope = ref<McpScopeRule[]>([]);
+const canAdd = hasAccessByCodes(['sys:apikey:add']);
+const canEdit = hasAccessByCodes(['sys:apikey:edit']);
+const canDelete = hasAccessByCodes(['sys:apikey:del']);
 
-const logDrawerOpen = ref(false);
-const logKeyRow = ref<ApiKeyResult | null>(null);
-
-const modalTitle = computed(() => {
-  return formData.value?.id ? '编辑 API Key' : '新增 API Key';
-});
-
-function openLogDrawer(row?: ApiKeyResult) {
-  logKeyRow.value = row || null;
-  logDrawerOpen.value = true;
-}
-
-async function onStatusChange(_: number, row: ApiKeyResult) {
-  if (!canEditApiKey) {
-    return false;
-  }
-  await updateApiKeyStatusApi(row.id);
-  message.success($t('ui.actionMessage.operationSuccess'));
-  return true;
-}
+const formOptions: VbenFormProps = {
+  collapsed: true,
+  showCollapseButton: true,
+  submitButtonOptions: {
+    content: $t('common.form.query'),
+  },
+  schema: querySchema,
+};
 
 const gridOptions: VxeTableGridOptions<ApiKeyResult> = {
-  rowConfig: {
-    keyField: 'id',
-  },
-  checkboxConfig: {
-    highlight: true,
-  },
+  rowConfig: { keyField: 'id' },
   height: 'auto',
   toolbarConfig: {
     refresh: true,
-    refreshOptions: {
-      code: 'query',
-    },
+    refreshOptions: { code: 'query' },
     custom: true,
     zoom: true,
     search: true,
   },
-  columns: useColumns(canEditApiKey, onStatusChange),
+  columns: useColumns(canEdit, canDelete, onActionClick),
   proxyConfig: {
     ajax: {
-      query: async ({ page }) => {
+      query: async ({ page }, formValues) => {
         return await getApiKeyListApi({
           page: page.currentPage,
           size: page.pageSize,
-          name: searchName.value || undefined,
+          ...formValues,
         });
       },
     },
   },
 };
 
-const [Grid, gridApi] = useVbenVxeGrid({
-  gridOptions,
-  showSearchForm: false,
-});
+const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions });
 
-async function refreshGrid() {
-  await gridApi.query();
-}
-
-watch(searchName, (value) => {
-  if (!value) {
-    void refreshGrid();
-  }
-});
-
-async function copyApiKeyValue(
-  apiKey: string,
-  successMessage = '令牌已复制到剪贴板',
-) {
-  if (!apiKey) {
-    message.warning('令牌为空，无法复制');
-    return;
-  }
-  await copy(apiKey);
-  message.success(successMessage);
-}
-
-function openCreateModal() {
-  if (!canAddApiKey) {
-    return;
-  }
-  modalApi.setData(null).open();
-}
-
-function openEditModal(row: ApiKeyResult) {
-  if (!canEditApiKey) {
-    return;
-  }
-  modalApi.setData(row).open();
-}
-
-async function applyExpirePreset(days: null | number) {
-  if (days === null) {
-    await formApi.setValues({
-      expire_time: undefined,
-      never_expires: true,
-    });
-    return;
-  }
-  await formApi.setValues({
-    expire_time: dayjs().add(days, 'day').format('YYYY-MM-DD HH:mm:ss'),
-    never_expires: false,
-  });
-}
-
-async function handleDeleteApiKey(row: ApiKeyResult) {
-  if (!canDeleteApiKey) {
-    return;
-  }
-  try {
-    await confirm({
-      icon: 'warning',
-      content: `确认删除令牌“${row.name}”吗？`,
-    });
-    await deleteApiKeyApi([row.id]);
-    message.success($t('ui.actionMessage.deleteSuccess', [row.name]));
-    await refreshGrid();
-  } catch (error) {
-    if (error instanceof Error && error.message !== '已取消') {
-      throw error;
+async function onActionClick({ code, row }: OnActionClickParams<ApiKeyResult>) {
+  switch (code) {
+    case 'delete': {
+      if (!canDelete) return;
+      await deleteApiKeyApi([row.id]);
+      message.success({
+        content: $t('ui.actionMessage.deleteSuccess', [row.name]),
+        key: 'action_process_msg',
+      });
+      onRefresh();
+      break;
+    }
+    case 'edit': {
+      if (canEdit) modalApi.setData(row).open();
+      break;
+    }
+    case 'logs': {
+      drawerApi.setData(row).open();
+      break;
     }
   }
 }
 
+function onRefresh() {
+  gridApi.query();
+}
+
 const [Form, formApi] = useVbenForm({
-  compact: true,
-  handleValuesChange: (
-    values: Record<string, any>,
-    fieldsChanged: string[],
-  ) => {
+  wrapperClass: 'md:grid-cols-2',
+  layout: 'vertical',
+  showDefaultActions: false,
+  schema,
+  handleValuesChange(values, fieldsChanged) {
     if (
       fieldsChanged.includes('never_expires') &&
       values.never_expires &&
@@ -185,220 +118,176 @@ const [Form, formApi] = useVbenForm({
       void formApi.setValues({ expire_time: undefined });
     }
   },
-  layout: 'vertical',
-  showDefaultActions: false,
-  schema: useApiKeySchema(applyExpirePreset),
-  wrapperClass: 'grid grid-cols-2 gap-x-4 gap-y-1',
 });
 
+interface ApiKeyFormValues {
+  name: string;
+  status: number;
+  remark?: string;
+  never_expires: boolean;
+  expire_time?: string;
+}
+
+const editingId = ref<ApiKeyId>();
+const scopeMode = ref<ApiKeyScopeMode>('custom');
+const apiScope = ref<ApiScopeRule[]>([]);
+const scopePicker = ref<InstanceType<typeof ScopePicker>>();
+
+const modalTitle = computed(() => {
+  return editingId.value === undefined
+    ? $t('ui.actionTitle.create', ['API Key'])
+    : $t('ui.actionTitle.edit', ['API Key']);
+});
+
+const scopeUnavailable = computed(
+  () => scopeMode.value === 'custom' && !scopePicker.value?.ready,
+);
+
 const [Modal, modalApi] = useVbenModal({
-  class: 'w-[1060px] max-w-[96vw]',
   destroyOnClose: true,
+  class: 'w-full max-w-5xl md:w-4/5',
   async onConfirm() {
+    const id = editingId.value;
+    if (scopeUnavailable.value || (id === undefined ? !canAdd : !canEdit)) {
+      return;
+    }
     const { valid } = await formApi.validate();
-    if (!valid) {
-      return;
-    }
-    const isEdit = !!formData.value?.id;
-    if (isEdit && !canEditApiKey) {
-      return;
-    }
-    if (!isEdit && !canAddApiKey) {
-      return;
-    }
+    if (!valid) return;
+
     modalApi.lock();
     try {
-      await nextTick();
-      const values = await formApi.getValues<{
-        expire_time?: string;
-        name: string;
-        never_expires?: boolean;
-        remark?: string;
-        status: number;
-      }>();
+      const values = await formApi.getValues<ApiKeyFormValues>();
       const data: CreateApiKeyParams = {
-        expire_time: values.never_expires ? null : (values.expire_time ?? null),
-        name: values.name,
-        remark: values.remark,
+        name: values.name.trim(),
         status: values.status,
+        remark: values.remark ?? '',
+        expire_time: values.never_expires ? null : values.expire_time,
         scope_mode: scopeMode.value,
-        api_scope: apiScope.value.map((r) => ({
-          method: r.method,
-          path: r.path,
-        })),
-        mcp_scope: mcpScope.value.map((r) => ({
-          target: r.target,
-          all_tools: r.all_tools,
-          tools: [...(r.tools || [])],
-        })),
+        api_scope: apiScope.value,
       };
-      if (isEdit && formData.value?.id) {
-        await updateApiKeyApi(formData.value.id, data);
-        message.success($t('ui.actionMessage.operationSuccess'));
-      } else {
+      if (id === undefined) {
         const created = await createApiKeyApi(data);
-        await copyApiKeyValue(created.key, '创建成功，令牌已复制到剪贴板');
         createdApiKey.value = created.key;
+      } else {
+        await updateApiKeyApi(id, data);
+        message.success($t('ui.actionMessage.operationSuccess'));
       }
       await modalApi.close();
-      await refreshGrid();
-      if (!isEdit && createdApiKey.value) {
-        secretModalApi.open();
-      }
+      if (id === undefined) secretModalApi.open();
+      onRefresh();
     } finally {
       modalApi.unlock();
     }
   },
-  onOpenChange(isOpen) {
+  async onOpenChange(isOpen) {
     if (isOpen) {
-      const data = modalApi.getData<ApiKeyResult>() as ApiKeyResult | null;
-      formData.value = data ? { id: data.id } : undefined;
-      scopeMode.value = data?.scope_mode || 'custom';
-      apiScope.value = (data?.api_scope || []).map((r) => ({
-        method: r.method,
-        path: r.path,
+      const data = modalApi.getData<Partial<ApiKeyResult>>();
+      editingId.value = data.id;
+      scopeMode.value = data.scope_mode ?? 'custom';
+      apiScope.value = (data.api_scope ?? []).map(({ method, path }) => ({
+        method,
+        path,
       }));
-      mcpScope.value = (data?.mcp_scope || []).map((r) => ({
-        target: r.target,
-        all_tools: r.all_tools ?? true,
-        tools: [...(r.tools || [])],
-      }));
-      formApi.resetForm();
-      void formApi.setValues(
-        data
-          ? {
-              expire_time: data.expire_time ?? undefined,
-              name: data.name,
-              never_expires: !data.expire_time,
-              remark: data.remark ?? undefined,
-              status: data.status,
-            }
-          : {
-              expire_time: undefined,
-              name: '',
-              never_expires: true,
-              remark: '',
-              status: 1,
-            },
-      );
+      await formApi.resetForm();
+      if (data.id !== undefined) {
+        await formApi.setValues({
+          name: data.name,
+          status: data.status,
+          remark: data.remark ?? undefined,
+          expire_time: data.expire_time ?? undefined,
+          never_expires: !data.expire_time,
+        });
+      }
     }
   },
 });
 
+const [Drawer, drawerApi] = useVbenDrawer({
+  connectedComponent: LogDrawer,
+});
+
+const { copy } = useClipboard({ legacy: true });
+const createdApiKey = ref('');
+
 const [SecretModal, secretModalApi] = useVbenModal({
-  class: 'w-5/12',
+  title: $t('api_key.secret.title'),
+  class: 'w-full max-w-lg',
+  destroyOnClose: true,
   footer: false,
-  title: '新建 API Key（仅展示一次）',
   onOpenChange(isOpen) {
-    if (!isOpen) {
-      createdApiKey.value = '';
-    }
+    if (!isOpen) createdApiKey.value = '';
   },
 });
+
+async function copyApiKeyValue() {
+  if (!createdApiKey.value) return;
+  try {
+    await copy(createdApiKey.value);
+    message.success($t('api_key.secret.copied'));
+  } catch {
+    message.warning($t('api_key.secret.copyFailed'));
+  }
+}
 </script>
 
 <template>
   <Page auto-content-height>
     <Grid>
-      <template #toolbar-tools>
-        <a-input-search
-          v-model:value="searchName"
-          allow-clear
-          class="w-64"
-          placeholder="按名称搜索"
-          @search="refreshGrid"
-        />
-      </template>
       <template #toolbar-actions>
-        <VbenButton @click="openLogDrawer()">使用日志</VbenButton>
-        <VbenButton class="ml-2" :disabled="!canAddApiKey" @click="openCreateModal">
+        <VbenButton @click="() => drawerApi.setData(null).open()">
+          {{ $t('api_key.log.title') }}
+        </VbenButton>
+        <VbenButton
+          class="ml-2"
+          :disabled="!canAdd"
+          @click="() => modalApi.setData(null).open()"
+        >
           <MaterialSymbolsAdd class="size-5" />
-          新增令牌
+          {{ $t('api_key.add') }}
         </VbenButton>
       </template>
       <template #key="{ row }">
-        <div class="flex items-center justify-center gap-2">
-          <a-tag
-            color="success"
-            class="mb-0 inline-flex max-w-[180px] items-center overflow-hidden text-ellipsis whitespace-nowrap !rounded-md !px-2 !py-0.5 font-mono text-xs leading-5"
-          >
-            {{ row.key || '-' }}
-          </a-tag>
-        </div>
+        <a-tag color="success" class="font-mono">{{ row.key }}</a-tag>
       </template>
       <template #scope="{ row }">
         <div
-          class="cursor-pointer"
-          title="点击编辑令牌并配置权限范围"
-          @click="openEditModal(row)"
+          :class="{ 'cursor-pointer': canEdit }"
+          :title="canEdit ? $t('api_key.scope.edit') : undefined"
+          @click="onActionClick({ code: 'edit', row })"
         >
-          <template v-if="row.scope_mode === 'custom'">
-            <a-tag v-if="!(row.api_scope?.length || row.mcp_scope?.length)" color="orange">
-              空白名单（全拦截）
-            </a-tag>
-            <template v-else>
-              <a-tag color="blue">API {{ row.api_scope?.length || 0 }}</a-tag>
-              <a-tag color="green">MCP {{ (row.mcp_scope || []).length }}</a-tag>
-            </template>
-          </template>
-          <a-tag v-else color="default">不限制（全部放行）</a-tag>
-        </div>
-      </template>
-      <template #operation="{ row }">
-        <div class="flex items-center justify-center gap-1">
-          <a-button
-            v-if="canEditApiKey"
-            type="link"
-            size="small"
-            @click="openEditModal(row)"
-          >
-            编辑
-          </a-button>
-          <a-button type="link" size="small" @click="openLogDrawer(row)">
-            日志
-          </a-button>
-          <a-button
-            v-if="canDeleteApiKey"
-            type="link"
-            size="small"
-            danger
-            @click="handleDeleteApiKey(row)"
-          >
-            删除
-          </a-button>
+          <a-tag v-if="row.scope_mode === 'all'">
+            {{ $t('api_key.scope.all') }}
+          </a-tag>
+          <a-tag v-else-if="row.api_scope?.length" color="blue">
+            {{ $t('api_key.scope.selected', [row.api_scope.length]) }}
+          </a-tag>
+          <a-tag v-else color="orange">{{ $t('api_key.scope.empty') }}</a-tag>
         </div>
       </template>
     </Grid>
 
-    <Modal :title="modalTitle">
-      <div class="max-h-[72vh] overflow-y-auto pr-2">
-        <Form />
-        <ScopePicker
-          v-model:scope-mode="scopeMode"
-          v-model:api-scope="apiScope"
-          v-model:mcp-scope="mcpScope"
-        />
-      </div>
+    <Modal :title="modalTitle" :confirm-disabled="scopeUnavailable">
+      <Form />
+      <ScopePicker
+        ref="scopePicker"
+        v-model:scope-mode="scopeMode"
+        v-model:api-scope="apiScope"
+      />
     </Modal>
+    <Drawer />
     <SecretModal>
       <a-alert
         type="warning"
         show-icon
         class="mb-3"
-        message="请立即复制并妥善保存，离开此弹窗后无法再次获取完整令牌。"
+        :title="$t('api_key.secret.warning')"
       />
-      <a-input-password
-        :value="createdApiKey"
-        readonly
-        class="font-mono"
-        :visibility-toggle="true"
-      />
+      <a-input-password :value="createdApiKey" readonly class="font-mono" />
       <div class="mt-3 flex justify-end">
-        <a-button type="primary" @click="copyApiKeyValue(createdApiKey)">
-          复制令牌
-        </a-button>
+        <VbenButton @click="copyApiKeyValue">
+          {{ $t('api_key.secret.copy') }}
+        </VbenButton>
       </div>
     </SecretModal>
-    <LogDrawer v-model:open="logDrawerOpen" :key-row="logKeyRow" />
   </Page>
 </template>
