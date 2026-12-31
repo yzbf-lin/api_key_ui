@@ -1,15 +1,16 @@
-import type { VbenFormSchema } from '#/adapter/form';
-import type { OnActionClickFn, VxeGridProps } from '#/adapter/vxe-table';
-import type { ApiKeyResult } from '../api';
-
 import type { PropType } from 'vue';
 
-import dayjs from 'dayjs';
+import type { ApiKeyResult } from '../api';
+
+import type { VbenFormSchema } from '#/adapter/form';
+import type { VxeGridProps } from '#/adapter/vxe-table';
+
 import { defineComponent, h } from 'vue';
 
 import { $t } from '@vben/locales';
 
 import { Button } from 'antdv-next';
+import dayjs from 'dayjs';
 
 import { DictEnum, getDictOptions } from '#/utils/dict';
 
@@ -50,19 +51,8 @@ const ExpirePresetActions = defineComponent({
 
 export function useColumns(
   canEdit: boolean,
-  canDelete: boolean,
-  onActionClick?: OnActionClickFn<ApiKeyResult>,
   onStatusChange?: (status: number, row: ApiKeyResult) => Promise<boolean>,
 ): VxeGridProps['columns'] {
-  const operationOptions: Array<'delete' | 'edit'> = [];
-
-  if (canEdit) {
-    operationOptions.push('edit');
-  }
-  if (canDelete) {
-    operationOptions.push('delete');
-  }
-
   return [
     {
       field: 'seq',
@@ -73,12 +63,12 @@ export function useColumns(
     {
       field: 'name',
       title: '名称',
-      minWidth: 160,
+      minWidth: 150,
     },
     {
       field: 'key',
       title: '令牌（脱敏）',
-      minWidth: 220,
+      minWidth: 200,
       align: 'center',
       showOverflow: 'tooltip',
       slots: {
@@ -86,9 +76,18 @@ export function useColumns(
       },
     },
     {
+      field: 'scope_mode',
+      title: '权限范围',
+      minWidth: 210,
+      align: 'left',
+      slots: {
+        default: 'scope',
+      },
+    },
+    {
       field: 'status',
       title: '状态',
-      width: 110,
+      width: 85,
       cellRender: {
         name: 'CellSwitch',
         attrs: {
@@ -100,9 +99,26 @@ export function useColumns(
       },
     },
     {
+      field: 'call_count',
+      title: '调用次数',
+      width: 95,
+      align: 'right',
+      formatter({ cellValue }) {
+        return String(cellValue ?? 0);
+      },
+    },
+    {
+      field: 'last_used_time',
+      title: '最近使用',
+      width: 170,
+      formatter({ cellValue }) {
+        return cellValue ? dayjs(cellValue).format('YYYY-MM-DD HH:mm:ss') : '-';
+      },
+    },
+    {
       field: 'expire_time',
       title: '过期时间',
-      width: 180,
+      width: 170,
       formatter({ cellValue }) {
         return cellValue
           ? dayjs(cellValue).format('YYYY-MM-DD HH:mm:ss')
@@ -110,35 +126,13 @@ export function useColumns(
       },
     },
     {
-      field: 'remark',
-      title: $t('common.table.mark'),
-      minWidth: 180,
-      align: 'left',
-      showOverflow: 'tooltip',
-      formatter({ cellValue }) {
-        return cellValue || '-';
-      },
-    },
-    {
-      field: 'created_time',
-      title: $t('common.table.created_time'),
-      width: 180,
-      formatter({ cellValue }) {
-        return cellValue ? dayjs(cellValue).format('YYYY-MM-DD HH:mm:ss') : '-';
-      },
-    },
-    {
       field: 'operation',
       title: $t('common.table.operation'),
       align: 'center',
       fixed: 'right',
-      width: 130,
-      cellRender: {
-        attrs: {
-          onClick: onActionClick,
-        },
-        name: 'CellOperation',
-        options: operationOptions,
+      width: 165,
+      slots: {
+        default: 'operation',
       },
     },
   ];
@@ -174,7 +168,7 @@ export function useApiKeySchema(
         triggerFields: ['never_expires'],
       },
       fieldName: 'expire_time_presets',
-      formItemClass: '-mt-2 mb-1',
+      formItemClass: 'col-span-2 -mt-2 mb-1',
       hideLabel: true,
     },
     {
@@ -208,6 +202,7 @@ export function useApiKeySchema(
     },
     {
       component: 'Textarea',
+      formItemClass: 'col-span-2',
       fieldName: 'remark',
       label: '备注',
     },
