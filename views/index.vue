@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type {
-  OnActionClickParams,
-  VxeTableGridOptions,
-} from '#/adapter/vxe-table';
-import type { ApiKeyResult, CreateApiKeyParams } from '../api';
+  ApiKeyResult,
+  ApiScopeRule,
+  CreateApiKeyParams,
+  McpScopeRule,
+} from '../api';
+
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 
 import { computed, nextTick, ref, watch } from 'vue';
 
@@ -18,6 +21,7 @@ import dayjs from 'dayjs';
 
 import { useVbenForm } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+
 import {
   createApiKeyApi,
   deleteApiKeyApi,
@@ -25,8 +29,9 @@ import {
   updateApiKeyApi,
   updateApiKeyStatusApi,
 } from '../api';
-
 import { useApiKeySchema, useColumns } from './data';
+import LogDrawer from './log-drawer.vue';
+import ScopePicker from './scope-picker.vue';
 
 const { hasAccessByCodes } = useAccess();
 const canAddApiKey = hasAccessByCodes(['sys:apikey:add']);
@@ -35,17 +40,22 @@ const canDeleteApiKey = hasAccessByCodes(['sys:apikey:del']);
 const { copy } = useClipboard({ legacy: true });
 const searchName = ref('');
 const createdApiKey = ref('');
-const formData = ref<
-  | (CreateApiKeyParams & {
-      id?: number;
-      never_expires?: boolean;
-    })
-  | undefined
->();
+const formData = ref<{ id?: number }>();
+const scopeMode = ref('custom');
+const apiScope = ref<ApiScopeRule[]>([]);
+const mcpScope = ref<McpScopeRule[]>([]);
+
+const logDrawerOpen = ref(false);
+const logKeyRow = ref<ApiKeyResult | null>(null);
 
 const modalTitle = computed(() => {
   return formData.value?.id ? '编辑 API Key' : '新增 API Key';
 });
+
+function openLogDrawer(row?: ApiKeyResult) {
+  logKeyRow.value = row || null;
+  logDrawerOpen.value = true;
+}
 
 async function onStatusChange(_: number, row: ApiKeyResult) {
   if (!canEditApiKey) {
@@ -73,12 +83,7 @@ const gridOptions: VxeTableGridOptions<ApiKeyResult> = {
     zoom: true,
     search: true,
   },
-  columns: useColumns(
-    canEditApiKey,
-    canDeleteApiKey,
-    onActionClick,
-    onStatusChange,
-  ),
+  columns: useColumns(canEditApiKey, onStatusChange),
   proxyConfig: {
     ajax: {
       query: async ({ page }) => {
@@ -166,19 +171,6 @@ async function handleDeleteApiKey(row: ApiKeyResult) {
   }
 }
 
-async function onActionClick({ code, row }: OnActionClickParams<ApiKeyResult>) {
-  switch (code) {
-    case 'delete': {
-      await handleDeleteApiKey(row);
-      break;
-    }
-    case 'edit': {
-      openEditModal(row);
-      break;
-    }
-  }
-}
-
 const [Form, formApi] = useVbenForm({
   compact: true,
   handleValuesChange: (
@@ -196,10 +188,11 @@ const [Form, formApi] = useVbenForm({
   layout: 'vertical',
   showDefaultActions: false,
   schema: useApiKeySchema(applyExpirePreset),
-  wrapperClass: 'grid grid-cols-1 gap-2',
+  wrapperClass: 'grid grid-cols-2 gap-x-4 gap-y-1',
 });
 
 const [Modal, modalApi] = useVbenModal({
+  class: 'w-[1060px] max-w-[96vw]',
   destroyOnClose: true,
   async onConfirm() {
     const { valid } = await formApi.validate();
@@ -216,14 +209,28 @@ const [Modal, modalApi] = useVbenModal({
     modalApi.lock();
     try {
       await nextTick();
-      const values = await formApi.getValues<
-        CreateApiKeyParams & { never_expires?: boolean }
-      >();
+      const values = await formApi.getValues<{
+        expire_time?: string;
+        name: string;
+        never_expires?: boolean;
+        remark?: string;
+        status: number;
+      }>();
       const data: CreateApiKeyParams = {
         expire_time: values.never_expires ? null : (values.expire_time ?? null),
         name: values.name,
         remark: values.remark,
         status: values.status,
+        scope_mode: scopeMode.value,
+        api_scope: apiScope.value.map((r) => ({
+          method: r.method,
+          path: r.path,
+        })),
+        mcp_scope: mcpScope.value.map((r) => ({
+          target: r.target,
+          all_tools: r.all_tools,
+          tools: [...(r.tools || [])],
+        })),
       };
       if (isEdit && formData.value?.id) {
         await updateApiKeyApi(formData.value.id, data);
@@ -245,23 +252,34 @@ const [Modal, modalApi] = useVbenModal({
   onOpenChange(isOpen) {
     if (isOpen) {
       const data = modalApi.getData<ApiKeyResult>() as ApiKeyResult | null;
-      formData.value = data
-        ? {
-            expire_time: data.expire_time ?? undefined,
-            id: data.id,
-            name: data.name,
-            never_expires: !data.expire_time,
-            remark: data.remark ?? undefined,
-            status: data.status,
-          }
-        : undefined;
+      formData.value = data ? { id: data.id } : undefined;
+      scopeMode.value = data?.scope_mode || 'custom';
+      apiScope.value = (data?.api_scope || []).map((r) => ({
+        method: r.method,
+        path: r.path,
+      }));
+      mcpScope.value = (data?.mcp_scope || []).map((r) => ({
+        target: r.target,
+        all_tools: r.all_tools ?? true,
+        tools: [...(r.tools || [])],
+      }));
       formApi.resetForm();
       void formApi.setValues(
-        formData.value ?? {
-          expire_time: undefined,
-          never_expires: true,
-          status: 1,
-        },
+        data
+          ? {
+              expire_time: data.expire_time ?? undefined,
+              name: data.name,
+              never_expires: !data.expire_time,
+              remark: data.remark ?? undefined,
+              status: data.status,
+            }
+          : {
+              expire_time: undefined,
+              name: '',
+              never_expires: true,
+              remark: '',
+              status: 1,
+            },
       );
     }
   },
@@ -292,7 +310,8 @@ const [SecretModal, secretModalApi] = useVbenModal({
         />
       </template>
       <template #toolbar-actions>
-        <VbenButton :disabled="!canAddApiKey" @click="openCreateModal">
+        <VbenButton @click="openLogDrawer()">使用日志</VbenButton>
+        <VbenButton class="ml-2" :disabled="!canAddApiKey" @click="openCreateModal">
           <MaterialSymbolsAdd class="size-5" />
           新增令牌
         </VbenButton>
@@ -307,10 +326,59 @@ const [SecretModal, secretModalApi] = useVbenModal({
           </a-tag>
         </div>
       </template>
+      <template #scope="{ row }">
+        <div
+          class="cursor-pointer"
+          title="点击编辑令牌并配置权限范围"
+          @click="openEditModal(row)"
+        >
+          <template v-if="row.scope_mode === 'custom'">
+            <a-tag v-if="!(row.api_scope?.length || row.mcp_scope?.length)" color="orange">
+              空白名单（全拦截）
+            </a-tag>
+            <template v-else>
+              <a-tag color="blue">API {{ row.api_scope?.length || 0 }}</a-tag>
+              <a-tag color="green">MCP {{ (row.mcp_scope || []).length }}</a-tag>
+            </template>
+          </template>
+          <a-tag v-else color="default">不限制（全部放行）</a-tag>
+        </div>
+      </template>
+      <template #operation="{ row }">
+        <div class="flex items-center justify-center gap-1">
+          <a-button
+            v-if="canEditApiKey"
+            type="link"
+            size="small"
+            @click="openEditModal(row)"
+          >
+            编辑
+          </a-button>
+          <a-button type="link" size="small" @click="openLogDrawer(row)">
+            日志
+          </a-button>
+          <a-button
+            v-if="canDeleteApiKey"
+            type="link"
+            size="small"
+            danger
+            @click="handleDeleteApiKey(row)"
+          >
+            删除
+          </a-button>
+        </div>
+      </template>
     </Grid>
 
     <Modal :title="modalTitle">
-      <Form />
+      <div class="max-h-[72vh] overflow-y-auto pr-2">
+        <Form />
+        <ScopePicker
+          v-model:scope-mode="scopeMode"
+          v-model:api-scope="apiScope"
+          v-model:mcp-scope="mcpScope"
+        />
+      </div>
     </Modal>
     <SecretModal>
       <a-alert
@@ -331,5 +399,6 @@ const [SecretModal, secretModalApi] = useVbenModal({
         </a-button>
       </div>
     </SecretModal>
+    <LogDrawer v-model:open="logDrawerOpen" :key-row="logKeyRow" />
   </Page>
 </template>
